@@ -10,6 +10,6 @@ import java.util.UUID;
 
 @Repository
 public interface CommitteeRepository extends JpaRepository<GovernanceCommittee, UUID> {
-    List<GovernanceCommittee> findByCommunityIdOrderByTermStartDesc(String communityId);
-    Optional<GovernanceCommittee> findByCommunityIdAndIsActiveTrue(String communityId);
+    List<GovernanceCommittee> findByCommunityIdOrderByTermStartDesc(Long communityId);
+    Optional<GovernanceCommittee> findByCommunityIdAndIsActiveTrue(Long communityId);
 }

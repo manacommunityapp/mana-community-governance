@@ -42,4 +42,11 @@ public class ResolutionActionItem extends BaseEntity {
     public enum ActionItemStatus {
         OPEN, IN_PROGRESS, COMPLETED, ON_HOLD
     }
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && resolution != null) {
+            setCommunityId(resolution.getCommunityId());
+        }
+    }
 }

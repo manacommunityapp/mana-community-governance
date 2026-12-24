@@ -1,5 +1,9 @@
 package com.governance.web.controller;
 
+import com.manacommunity.common.security.TenantAccessGuard;
+import com.manacommunity.common.user.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.governance.application.service.Member;
 import com.governance.application.service.GovernanceVotingService;
 import com.governance.domain.voting.model.VoterEligibility;
 import com.governance.domain.voting.model.VotingEvent;
@@ -21,33 +25,37 @@ public class VotingController {
 
     @GetMapping
     public ResponseEntity<List<VotingEvent>> getVotingEvents(
-            @RequestParam(defaultValue = "mana-residency-1") String communityId) {
-        return ResponseEntity.ok(votingService.getAllVotingEvents(communityId));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Long communityId) {
+        return ResponseEntity.ok(votingService.getAllVotingEvents(TenantAccessGuard.resolveCommunityId(principal, communityId)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<VotingEvent> getVotingEvent(@PathVariable UUID id) {
+    public ResponseEntity<VotingEvent> getVotingEvent(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
         VotingEvent ev = votingService.getVotingEventById(id);
         if (ev == null) return ResponseEntity.notFound().build();
+        TenantAccessGuard.assertSameCommunity(principal, ev.getCommunityId());
         return ResponseEntity.ok(ev);
     }
 
     @GetMapping("/{id}/voter-status")
     public ResponseEntity<VoterEligibility> getVoterStatus(
-            @PathVariable UUID id,
-            @RequestParam UUID memberId) {
-        return votingService.getVoterStatus(id, memberId)
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id) {
+        VotingEvent ev = votingService.getVotingEventById(id);
+        if (ev == null) return ResponseEntity.notFound().build();
+        TenantAccessGuard.assertMember(principal, ev.getCommunityId());
+        return votingService.getVoterStatus(id, TenantAccessGuard.userId(principal))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.ok(VoterEligibility.builder().isEligible(true).hasVoted(false).build()));
     }
 
     @PostMapping("/{id}/cast")
     public ResponseEntity<Map<String, Object>> castVote(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
-            @RequestParam UUID memberId,
-            @RequestParam(defaultValue = "B-402") String flatNumber,
             @RequestParam UUID selectedOptionId) {
-        String receiptHash = votingService.castSecretVote(id, memberId, flatNumber, selectedOptionId);
+        String receiptHash = votingService.castSecretVote(id, Member.of(principal), selectedOptionId);
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Your secret ballot has been recorded.",

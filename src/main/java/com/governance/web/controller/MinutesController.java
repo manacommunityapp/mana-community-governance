@@ -1,5 +1,8 @@
 package com.governance.web.controller;
 
+import com.manacommunity.common.security.TenantAccessGuard;
+import com.manacommunity.common.user.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.governance.application.service.GovernanceMinutesService;
 import com.governance.domain.minutes.model.GovernanceMinutes;
 import lombok.RequiredArgsConstructor;
@@ -19,27 +22,46 @@ public class MinutesController {
 
     @GetMapping
     public ResponseEntity<List<GovernanceMinutes>> getMinutes(
-            @RequestParam(defaultValue = "mana-residency-1") String communityId) {
-        return ResponseEntity.ok(minutesService.getAllMinutes(communityId));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Long communityId) {
+        List<GovernanceMinutes> minutes =
+                minutesService.getAllMinutes(TenantAccessGuard.resolveCommunityId(principal, communityId));
+        if (!TenantAccessGuard.isManager(principal)) {
+            minutes = minutes.stream().filter(GovernanceMinutes::isPublished).toList();
+        }
+        return ResponseEntity.ok(minutes);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<GovernanceMinutes> getMinutesById(@PathVariable UUID id) {
+    public ResponseEntity<GovernanceMinutes> getMinutesById(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id) {
         GovernanceMinutes min = minutesService.getMinutesById(id);
         if (min == null) return ResponseEntity.notFound().build();
+        TenantAccessGuard.assertSameCommunity(principal, min.getCommunityId());
+        if (!min.isPublished()) TenantAccessGuard.assertManagerOf(principal, min.getCommunityId());
         return ResponseEntity.ok(min);
     }
 
     @PostMapping
-    public ResponseEntity<GovernanceMinutes> saveMinutes(@RequestBody GovernanceMinutes minutes) {
-        return ResponseEntity.ok(minutesService.saveMinutes(minutes));
+    public ResponseEntity<GovernanceMinutes> saveMinutes(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Long communityId,
+            @RequestBody GovernanceMinutes minutes) {
+        Long target = TenantAccessGuard.resolveCommunityId(principal, communityId);
+        TenantAccessGuard.assertManagerOf(principal, target);
+        return ResponseEntity.ok(minutesService.saveMinutes(target, minutes));
     }
 
     @PostMapping("/{id}/publish")
     public ResponseEntity<GovernanceMinutes> publishMinutes(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
             @RequestParam String secretarySignature,
             @RequestParam String presidentSignature) {
+        GovernanceMinutes min = minutesService.getMinutesById(id);
+        if (min == null) return ResponseEntity.notFound().build();
+        TenantAccessGuard.assertManagerOf(principal, min.getCommunityId());
         return ResponseEntity.ok(minutesService.publishMinutes(id, secretarySignature, presidentSignature));
     }
 }

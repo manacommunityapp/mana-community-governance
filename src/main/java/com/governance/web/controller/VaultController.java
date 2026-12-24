@@ -1,5 +1,8 @@
 package com.governance.web.controller;
 
+import com.manacommunity.common.security.TenantAccessGuard;
+import com.manacommunity.common.user.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.governance.application.service.GovernanceVaultService;
 import com.governance.domain.records.model.GovernanceDocument;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +21,18 @@ public class VaultController {
 
     @GetMapping
     public ResponseEntity<List<GovernanceDocument>> getDocuments(
-            @RequestParam(defaultValue = "mana-residency-1") String communityId) {
-        return ResponseEntity.ok(vaultService.getAllDocuments(communityId));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Long communityId) {
+        return ResponseEntity.ok(vaultService.getAllDocuments(TenantAccessGuard.resolveCommunityId(principal, communityId)));
     }
 
     @PostMapping
-    public ResponseEntity<GovernanceDocument> uploadDocument(@RequestBody GovernanceDocument document) {
-        return ResponseEntity.ok(vaultService.uploadDocument(document));
+    public ResponseEntity<GovernanceDocument> uploadDocument(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Long communityId,
+            @RequestBody GovernanceDocument document) {
+        Long target = TenantAccessGuard.resolveCommunityId(principal, communityId);
+        TenantAccessGuard.assertManagerOf(principal, target);
+        return ResponseEntity.ok(vaultService.uploadDocument(principal, target, document));
     }
 }

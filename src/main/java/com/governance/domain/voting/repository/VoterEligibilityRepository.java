@@ -11,7 +11,7 @@ import java.util.UUID;
 @Repository
 public interface VoterEligibilityRepository extends JpaRepository<VoterEligibility, UUID> {
     List<VoterEligibility> findByVotingEventId(UUID votingEventId);
-    Optional<VoterEligibility> findByVotingEventIdAndMemberId(UUID votingEventId, UUID memberId);
+    Optional<VoterEligibility> findByVotingEventIdAndMemberId(UUID votingEventId, Long memberId);
     Optional<VoterEligibility> findByVotingEventIdAndFlatNumber(UUID votingEventId, String flatNumber);
     long countByVotingEventId(UUID votingEventId);
     long countByVotingEventIdAndHasVotedTrue(UUID votingEventId);

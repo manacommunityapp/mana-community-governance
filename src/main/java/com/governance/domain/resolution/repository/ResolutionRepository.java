@@ -10,6 +10,6 @@ import java.util.UUID;
 
 @Repository
 public interface ResolutionRepository extends JpaRepository<GovernanceResolution, UUID> {
-    List<GovernanceResolution> findByCommunityIdOrderByPassedDateDesc(String communityId);
+    List<GovernanceResolution> findByCommunityIdOrderByPassedDateDesc(Long communityId);
     Optional<GovernanceResolution> findByResolutionCode(String resolutionCode);
 }

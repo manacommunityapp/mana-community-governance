@@ -26,6 +26,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class GovernanceVotingWorkflowTest {
 
+    private static final Long COMMUNITY = 101L;
+    private static final Member MEMBER = new Member(5L, COMMUNITY, "Asha Rao", "A-101");
+
     @Mock
     private VotingEventRepository votingEventRepository;
 
@@ -42,7 +45,8 @@ class GovernanceVotingWorkflowTest {
         votingService = new GovernanceVotingService(
                 votingEventRepository,
                 eligibilityRepository,
-                ballotRecordRepository
+                ballotRecordRepository,
+                new DemoData(null, null)
         );
     }
 
@@ -53,7 +57,7 @@ class GovernanceVotingWorkflowTest {
                 .options(new ArrayList<>())
                 .totalEligibleVoters(100)
                 .build();
-        event.setCommunityId("comm-101");
+        event.setCommunityId(COMMUNITY);
 
         when(votingEventRepository.save(any(VotingEvent.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -70,7 +74,7 @@ class GovernanceVotingWorkflowTest {
     @Test
     void testCastSecretVoteSuccess() {
         UUID eventId = UUID.randomUUID();
-        UUID memberId = UUID.randomUUID();
+        Long memberId = MEMBER.userId();
         UUID optionYesId = UUID.randomUUID();
 
         VotingOption yesOption = VotingOption.builder()
@@ -89,9 +93,9 @@ class GovernanceVotingWorkflowTest {
                 .options(options)
                 .build();
         event.setId(eventId);
-        event.setCommunityId("comm-101");
+        event.setCommunityId(COMMUNITY);
 
-        when(votingEventRepository.findById(eventId)).thenReturn(Optional.of(event));
+        when(votingEventRepository.findByIdForBallot(eventId)).thenReturn(Optional.of(event));
 
         VoterEligibility eligibility = VoterEligibility.builder()
                 .votingEventId(eventId)
@@ -106,7 +110,7 @@ class GovernanceVotingWorkflowTest {
 
         when(ballotRecordRepository.countByVotingEventId(eventId)).thenReturn(10L);
 
-        String receipt = votingService.castSecretVote(eventId, memberId, "A-101", optionYesId);
+        String receipt = votingService.castSecretVote(eventId, MEMBER, optionYesId);
 
         assertNotNull(receipt);
         assertEquals(16, receipt.length()); // SHA-256 truncated to 16 hex characters for voter receipt
@@ -127,15 +131,16 @@ class GovernanceVotingWorkflowTest {
     @Test
     void testCastVoteDuplicateBlocked() {
         UUID eventId = UUID.randomUUID();
-        UUID memberId = UUID.randomUUID();
+        Long memberId = MEMBER.userId();
         UUID optionId = UUID.randomUUID();
 
         VotingEvent event = VotingEvent.builder()
                 .status(VotingEvent.VotingStatus.ACTIVE)
                 .build();
         event.setId(eventId);
+        event.setCommunityId(COMMUNITY);
 
-        when(votingEventRepository.findById(eventId)).thenReturn(Optional.of(event));
+        when(votingEventRepository.findByIdForBallot(eventId)).thenReturn(Optional.of(event));
 
         VoterEligibility alreadyVoted = VoterEligibility.builder()
                 .votingEventId(eventId)
@@ -147,7 +152,7 @@ class GovernanceVotingWorkflowTest {
                 .thenReturn(Optional.of(alreadyVoted));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                votingService.castSecretVote(eventId, memberId, "A-101", optionId));
+                votingService.castSecretVote(eventId, MEMBER, optionId));
 
         assertTrue(ex.getMessage().contains("already cast your ballot"));
         verify(ballotRecordRepository, never()).save(any());
@@ -156,18 +161,18 @@ class GovernanceVotingWorkflowTest {
     @Test
     void testCastVoteClosedEventBlocked() {
         UUID eventId = UUID.randomUUID();
-        UUID memberId = UUID.randomUUID();
         UUID optionId = UUID.randomUUID();
 
         VotingEvent closedEvent = VotingEvent.builder()
                 .status(VotingEvent.VotingStatus.CLOSED)
                 .build();
         closedEvent.setId(eventId);
+        closedEvent.setCommunityId(COMMUNITY);
 
-        when(votingEventRepository.findById(eventId)).thenReturn(Optional.of(closedEvent));
+        when(votingEventRepository.findByIdForBallot(eventId)).thenReturn(Optional.of(closedEvent));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                votingService.castSecretVote(eventId, memberId, "A-101", optionId));
+                votingService.castSecretVote(eventId, MEMBER, optionId));
 
         assertTrue(ex.getMessage().contains("Voting is closed"));
         verify(ballotRecordRepository, never()).save(any());

@@ -31,7 +31,7 @@ public class GovernanceProposal extends BaseEntity {
     private String supportingDocUrl;
 
     @Column(nullable = false)
-    private UUID submittedByMemberId;
+    private Long submittedByMemberId;
     private String submittedByMemberName;
     private String submittedByFlatNumber;
 

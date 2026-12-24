@@ -10,5 +10,5 @@ import java.util.UUID;
 @Repository
 public interface ActionItemRepository extends JpaRepository<ResolutionActionItem, UUID> {
     List<ResolutionActionItem> findByResolutionId(UUID resolutionId);
-    List<ResolutionActionItem> findByCommunityIdAndStatus(String communityId, ResolutionActionItem.ActionItemStatus status);
+    List<ResolutionActionItem> findByCommunityIdAndStatus(Long communityId, ResolutionActionItem.ActionItemStatus status);
 }

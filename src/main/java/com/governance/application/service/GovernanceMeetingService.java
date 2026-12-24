@@ -21,11 +21,12 @@ public class GovernanceMeetingService {
 
     private final MeetingRepository meetingRepository;
     private final AttendanceRepository attendanceRepository;
+    private final DemoData demoData;
 
     @Transactional(readOnly = true)
-    public List<GovernanceMeeting> getAllMeetings(String communityId) {
+    public List<GovernanceMeeting> getAllMeetings(Long communityId) {
         List<GovernanceMeeting> list = meetingRepository.findByCommunityIdOrderByMeetingDateDesc(communityId);
-        if (list.isEmpty()) {
+        if (list.isEmpty() && demoData.isFor(communityId)) {
             return List.of(seedSampleMeeting(communityId));
         }
         return list;
@@ -37,7 +38,8 @@ public class GovernanceMeetingService {
     }
 
     @Transactional
-    public GovernanceMeeting createMeeting(GovernanceMeeting meeting) {
+    public GovernanceMeeting createMeeting(Long communityId, GovernanceMeeting meeting) {
+        meeting.setCommunityId(communityId);
         if (meeting.getTotalEligibleMembers() == null || meeting.getTotalEligibleMembers() <= 0) {
             meeting.setTotalEligibleMembers(850);
         }
@@ -52,28 +54,29 @@ public class GovernanceMeetingService {
     }
 
     @Transactional
-    public MeetingAttendance confirmAttendance(UUID meetingId, UUID memberId, String memberName, String flatNumber, MeetingAttendance.AttendanceMode mode) {
+    public MeetingAttendance confirmAttendance(UUID meetingId, Member member, MeetingAttendance.AttendanceMode mode) {
         GovernanceMeeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting not found: " + meetingId));
 
-        MeetingAttendance attendance = attendanceRepository.findByMeetingIdAndMemberId(meetingId, memberId)
+        MeetingAttendance attendance = attendanceRepository.findByMeetingIdAndMemberId(meetingId, member.userId())
                 .orElseGet(() -> MeetingAttendance.builder()
                         .meetingId(meetingId)
-                        .memberId(memberId)
-                        .memberName(memberName)
-                        .flatNumber(flatNumber)
+                        .memberId(member.userId())
+                        .memberName(member.name())
+                        .flatNumber(member.flatNumber())
                         .attendanceMode(mode)
                         .checkInTime(LocalDateTime.now())
                         .isConfirmed(true)
                         .build());
 
+        attendance.setCommunityId(meeting.getCommunityId());
         attendance.setAttendanceMode(mode);
         attendance.setCheckInTime(LocalDateTime.now());
         attendanceRepository.save(attendance);
 
         long count = attendanceRepository.countByMeetingId(meetingId);
         meeting.setCurrentAttendanceCount((int) count);
-        meeting.setQuorumAchieved(count >= meeting.getQuorumRequiredCount());
+        meeting.setQuorumAchieved(meeting.getQuorumRequiredCount() != null && count >= meeting.getQuorumRequiredCount());
         meetingRepository.save(meeting);
 
         return attendance;
@@ -88,7 +91,7 @@ public class GovernanceMeetingService {
         return meetingRepository.save(meeting);
     }
 
-    private GovernanceMeeting seedSampleMeeting(String communityId) {
+    private GovernanceMeeting seedSampleMeeting(Long communityId) {
         GovernanceMeeting agm = GovernanceMeeting.builder()
                 .title("Annual General Meeting (AGM) 2026")
                 .meetingType(GovernanceMeeting.MeetingType.AGM)

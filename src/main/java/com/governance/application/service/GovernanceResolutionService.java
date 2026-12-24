@@ -19,11 +19,12 @@ public class GovernanceResolutionService {
 
     private final ResolutionRepository resolutionRepository;
     private final ActionItemRepository actionItemRepository;
+    private final DemoData demoData;
 
     @Transactional(readOnly = true)
-    public List<GovernanceResolution> getAllResolutions(String communityId) {
+    public List<GovernanceResolution> getAllResolutions(Long communityId) {
         List<GovernanceResolution> list = resolutionRepository.findByCommunityIdOrderByPassedDateDesc(communityId);
-        if (list.isEmpty()) {
+        if (list.isEmpty() && demoData.isFor(communityId)) {
             return List.of(seedSampleResolution(communityId));
         }
         return list;
@@ -35,13 +36,19 @@ public class GovernanceResolutionService {
     }
 
     @Transactional
-    public GovernanceResolution createResolution(GovernanceResolution res) {
+    public GovernanceResolution createResolution(Long communityId, GovernanceResolution res) {
+        res.setCommunityId(communityId);
         if (res.getResolutionCode() == null || res.getResolutionCode().isBlank()) {
             res.setResolutionCode("RES-" + LocalDate.now().getYear() + "-" + String.format("%04d", (int)(Math.random() * 9000 + 1000)));
         }
         res.setPassedDate(LocalDate.now());
         res.setPublished(true);
         return resolutionRepository.save(res);
+    }
+
+    @Transactional(readOnly = true)
+    public ResolutionActionItem getActionItemById(UUID actionId) {
+        return actionItemRepository.findById(actionId).orElse(null);
     }
 
     @Transactional
@@ -62,7 +69,7 @@ public class GovernanceResolutionService {
         return actionItemRepository.save(item);
     }
 
-    private GovernanceResolution seedSampleResolution(String communityId) {
+    private GovernanceResolution seedSampleResolution(Long communityId) {
         GovernanceResolution res = GovernanceResolution.builder()
                 .resolutionCode("RES-2026-0042")
                 .title("Approval of Basement EV Fast-Charging Station Installation & Vendor SLA")

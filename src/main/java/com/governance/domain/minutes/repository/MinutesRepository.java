@@ -10,6 +10,6 @@ import java.util.UUID;
 
 @Repository
 public interface MinutesRepository extends JpaRepository<GovernanceMinutes, UUID> {
-    List<GovernanceMinutes> findByCommunityIdOrderByMeetingDateDesc(String communityId);
+    List<GovernanceMinutes> findByCommunityIdOrderByMeetingDateDesc(Long communityId);
     Optional<GovernanceMinutes> findByMeetingId(UUID meetingId);
 }

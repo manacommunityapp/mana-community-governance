@@ -35,4 +35,11 @@ public class MeetingAgendaItem extends BaseEntity {
 
     @Builder.Default
     private String itemStatus = "PENDING"; // PENDING, DISCUSSED, VOTING, APPROVED, DEFERRED
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && meeting != null) {
+            setCommunityId(meeting.getCommunityId());
+        }
+    }
 }

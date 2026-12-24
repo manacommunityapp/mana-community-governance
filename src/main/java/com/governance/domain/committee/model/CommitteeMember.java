@@ -5,7 +5,6 @@ import com.governance.domain.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.UUID;
 
 @Entity
 @Table(name = "governance_committee_members")
@@ -22,7 +21,7 @@ public class CommitteeMember extends BaseEntity {
     private GovernanceCommittee committee;
 
     @Column(nullable = false)
-    private UUID memberId;
+    private Long memberId;
 
     @Column(nullable = false)
     private String memberName;
@@ -32,4 +31,11 @@ public class CommitteeMember extends BaseEntity {
     private String responsibilityDomain; // "Governance & Legal", "Finance", "Security", "Sports & Amenities"
     private String email;
     private String phone;
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && committee != null) {
+            setCommunityId(committee.getCommunityId());
+        }
+    }
 }

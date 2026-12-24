@@ -1,5 +1,6 @@
 package com.governance.domain.common;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,18 +17,24 @@ import java.util.UUID;
 @Setter
 public abstract class BaseEntity {
 
+    // Server-assigned: a request body can never choose or overwrite an id, community or timestamp.
     @Id
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** Numeric platform community id. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(nullable = false, updatable = false)
-    private String communityId = "mana-residency-1";
+    private Long communityId;
 
     @CreatedDate
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @LastModifiedDate
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 }
