@@ -27,4 +27,11 @@ public class VotingOption extends BaseEntity {
 
     @Builder.Default
     private Integer voteCount = 0;
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && votingEvent != null) {
+            setCommunityId(votingEvent.getCommunityId());
+        }
+    }
 }

@@ -22,7 +22,7 @@ public class MeetingAttendance extends BaseEntity {
     private UUID meetingId;
 
     @Column(nullable = false)
-    private UUID memberId;
+    private Long memberId;
 
     private String memberName;
     private String flatNumber;

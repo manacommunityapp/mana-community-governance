@@ -35,4 +35,11 @@ public class ElectionPosition extends BaseEntity {
     @Builder.Default
     @JsonManagedReference
     private List<ElectionCandidate> candidates = new ArrayList<>();
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && election != null) {
+            setCommunityId(election.getCommunityId());
+        }
+    }
 }

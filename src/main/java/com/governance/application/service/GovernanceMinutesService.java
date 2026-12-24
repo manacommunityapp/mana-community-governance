@@ -19,11 +19,12 @@ import java.util.UUID;
 public class GovernanceMinutesService {
 
     private final MinutesRepository minutesRepository;
+    private final DemoData demoData;
 
     @Transactional(readOnly = true)
-    public List<GovernanceMinutes> getAllMinutes(String communityId) {
+    public List<GovernanceMinutes> getAllMinutes(Long communityId) {
         List<GovernanceMinutes> list = minutesRepository.findByCommunityIdOrderByMeetingDateDesc(communityId);
-        if (list.isEmpty()) {
+        if (list.isEmpty() && demoData.isFor(communityId)) {
             return List.of(seedSampleMinutes(communityId));
         }
         return list;
@@ -35,7 +36,14 @@ public class GovernanceMinutesService {
     }
 
     @Transactional
-    public GovernanceMinutes saveMinutes(GovernanceMinutes minutes) {
+    public GovernanceMinutes saveMinutes(Long communityId, GovernanceMinutes minutes) {
+        minutes.setCommunityId(communityId);
+        // New minutes are always an unsigned draft; signing happens on publication.
+        minutes.setPublished(false);
+        minutes.setPublishedAt(null);
+        minutes.setSignedAt(null);
+        minutes.setSignedBySecretaryName(null);
+        minutes.setSignedByPresidentName(null);
         minutes.setDocumentHash(calculateHash(minutes.getMinutesBody()));
         return minutesRepository.save(minutes);
     }
@@ -44,6 +52,9 @@ public class GovernanceMinutesService {
     public GovernanceMinutes publishMinutes(UUID minutesId, String secretarySignature, String presidentSignature) {
         GovernanceMinutes min = minutesRepository.findById(minutesId)
                 .orElseThrow(() -> new IllegalArgumentException("Minutes not found: " + minutesId));
+        if (min.isPublished()) {
+            throw new IllegalStateException("These minutes are already published and can no longer change.");
+        }
         min.setSignedBySecretaryName(secretarySignature);
         min.setSignedByPresidentName(presidentSignature);
         min.setSignedAt(LocalDateTime.now());
@@ -69,7 +80,7 @@ public class GovernanceMinutesService {
         }
     }
 
-    private GovernanceMinutes seedSampleMinutes(String communityId) {
+    private GovernanceMinutes seedSampleMinutes(Long communityId) {
         GovernanceMinutes min = GovernanceMinutes.builder()
                 .meetingId(UUID.fromString("44444444-4444-4444-4444-444444444444"))
                 .title("Official Minutes of the Annual General Body Meeting (AGM) 2025")

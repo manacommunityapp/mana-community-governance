@@ -7,6 +7,7 @@ import com.governance.domain.voting.model.VotingOption;
 import com.governance.domain.voting.repository.BallotRecordRepository;
 import com.governance.domain.voting.repository.VoterEligibilityRepository;
 import com.governance.domain.voting.repository.VotingEventRepository;
+import com.manacommunity.common.exception.UnauthorizedActionException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,11 +25,12 @@ public class GovernanceVotingService {
     private final VotingEventRepository votingEventRepository;
     private final VoterEligibilityRepository eligibilityRepository;
     private final BallotRecordRepository ballotRecordRepository;
+    private final DemoData demoData;
 
     @Transactional(readOnly = true)
-    public List<VotingEvent> getAllVotingEvents(String communityId) {
+    public List<VotingEvent> getAllVotingEvents(Long communityId) {
         List<VotingEvent> list = votingEventRepository.findByCommunityIdOrderByCreatedAtDesc(communityId);
-        if (list.isEmpty()) {
+        if (list.isEmpty() && demoData.isFor(communityId)) {
             return List.of(seedSampleVoting(communityId));
         }
         return list;
@@ -40,7 +42,7 @@ public class GovernanceVotingService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<VoterEligibility> getVoterStatus(UUID votingEventId, UUID memberId) {
+    public Optional<VoterEligibility> getVoterStatus(UUID votingEventId, Long memberId) {
         return eligibilityRepository.findByVotingEventIdAndMemberId(votingEventId, memberId);
     }
 
@@ -70,28 +72,35 @@ public class GovernanceVotingService {
      * Casts a secret, anonymous ballot with strict idempotency and anti-tamper receipt hash.
      */
     @Transactional
-    public String castSecretVote(UUID votingEventId, UUID memberId, String flatNumber, UUID selectedOptionId) {
-        VotingEvent event = votingEventRepository.findById(votingEventId)
+    public String castSecretVote(UUID votingEventId, Member member, UUID selectedOptionId) {
+        VotingEvent event = votingEventRepository.findByIdForBallot(votingEventId)
                 .orElseThrow(() -> new IllegalArgumentException("Voting event not found: " + votingEventId));
+        if (!member.communityId().equals(event.getCommunityId())) {
+            throw new UnauthorizedActionException("Access denied: only members of this community can vote");
+        }
 
-        if (event.getStatus() != VotingEvent.VotingStatus.ACTIVE) {
+        LocalDateTime now = LocalDateTime.now();
+        if (event.getStatus() != VotingEvent.VotingStatus.ACTIVE
+                || (event.getOpensAt() != null && now.isBefore(event.getOpensAt()))
+                || (event.getClosesAt() != null && now.isAfter(event.getClosesAt()))) {
             throw new IllegalStateException("Voting is closed for this event.");
         }
 
         // 1. Verify eligibility and prevent duplicate vote
-        VoterEligibility eligibility = eligibilityRepository.findByVotingEventIdAndMemberId(votingEventId, memberId)
-                .orElseGet(() -> VoterEligibility.builder()
-                        .votingEventId(votingEventId)
-                        .memberId(memberId)
-                        .flatNumber(flatNumber != null ? flatNumber : "B-402")
-                        .voterType("OWNER")
-                        .isEligible(true)
-                        .hasVoted(false)
-                        .build());
+        VoterEligibility eligibility = eligibilityRepository
+                .findByVotingEventIdAndMemberId(votingEventId, member.userId())
+                .orElseGet(() -> enrol(event, member));
 
         if (eligibility.isHasVoted()) {
             throw new IllegalStateException("You have already cast your ballot for this vote.");
         }
+        if (!eligibility.isEligible()) {
+            throw new IllegalStateException("You are not eligible for this vote.");
+        }
+        VotingOption selected = event.getOptions().stream()
+                .filter(option -> option.getId().equals(selectedOptionId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("This option is not part of the vote."));
 
         // 2. Mark eligibility check-off (Decoupled from actual ballot)
         eligibility.setHasVoted(true);
@@ -109,14 +118,11 @@ public class GovernanceVotingService {
                 .anonymousReceiptHash(receiptHash)
                 .submittedAt(LocalDateTime.now())
                 .build();
+        ballot.setCommunityId(event.getCommunityId());
         ballotRecordRepository.save(ballot);
 
         // 5. Increment option tally
-        for (VotingOption opt : event.getOptions()) {
-            if (opt.getId().equals(selectedOptionId)) {
-                opt.setVoteCount(opt.getVoteCount() + 1);
-            }
-        }
+        selected.setVoteCount(selected.getVoteCount() + 1);
 
         long totalCast = ballotRecordRepository.countByVotingEventId(votingEventId);
         event.setTotalBallotsCast((int) totalCast);
@@ -124,6 +130,26 @@ public class GovernanceVotingService {
         votingEventRepository.save(event);
 
         return receiptHash; // Returns digital receipt hash for voter's personal confirmation
+    }
+
+    /** Puts a member on the voter roll when they vote. Restricted votes need a roll drawn up beforehand. */
+    private VoterEligibility enrol(VotingEvent event, Member member) {
+        if (event.getEligibilityModel() == VotingEvent.EligibilityModel.OWNER_ONLY
+                || event.getEligibilityModel() == VotingEvent.EligibilityModel.CUSTOM) {
+            throw new IllegalStateException("You are not on the voter roll for this vote.");
+        }
+        String flat = member.requireFlat();
+        if (eligibilityRepository.findByVotingEventIdAndFlatNumber(event.getId(), flat).isPresent()) {
+            throw new IllegalStateException("Your flat already has a voter for this vote.");
+        }
+        VoterEligibility voter = VoterEligibility.builder()
+                .votingEventId(event.getId())
+                .memberId(member.userId())
+                .memberName(member.name())
+                .flatNumber(flat)
+                .build();
+        voter.setCommunityId(event.getCommunityId());
+        return voter;
     }
 
     private String sha256(String input) {
@@ -142,7 +168,7 @@ public class GovernanceVotingService {
         }
     }
 
-    private VotingEvent seedSampleVoting(String communityId) {
+    private VotingEvent seedSampleVoting(Long communityId) {
         VotingEvent ev = VotingEvent.builder()
                 .title("AGM 2026 Resolution: Approval of EV Charging Stations Grid")
                 .votingType(VotingEvent.VotingType.YES_NO_ABSTAIN)

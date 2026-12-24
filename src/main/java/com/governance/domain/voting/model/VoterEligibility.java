@@ -23,7 +23,7 @@ public class VoterEligibility extends BaseEntity {
     private UUID votingEventId;
 
     @Column(nullable = false)
-    private UUID memberId;
+    private Long memberId;
 
     private String memberName;
 

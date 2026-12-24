@@ -1,5 +1,6 @@
 package com.governance.application.service;
 
+import com.manacommunity.common.user.security.UserPrincipal;
 import com.governance.domain.records.model.GovernanceDocument;
 import com.governance.domain.records.repository.GovernanceDocumentRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,25 +16,28 @@ import java.util.UUID;
 public class GovernanceVaultService {
 
     private final GovernanceDocumentRepository documentRepository;
+    private final DemoData demoData;
 
     @Transactional(readOnly = true)
-    public List<GovernanceDocument> getAllDocuments(String communityId) {
+    public List<GovernanceDocument> getAllDocuments(Long communityId) {
         List<GovernanceDocument> list = documentRepository.findByCommunityIdOrderByDocumentDateDesc(communityId);
-        if (list.isEmpty()) {
+        if (list.isEmpty() && demoData.isFor(communityId)) {
             return seedSampleDocuments(communityId);
         }
         return list;
     }
 
     @Transactional
-    public GovernanceDocument uploadDocument(GovernanceDocument doc) {
+    public GovernanceDocument uploadDocument(UserPrincipal uploader, Long communityId, GovernanceDocument doc) {
+        doc.setCommunityId(communityId);
+        doc.setUploadedByName(uploader.getUser() != null ? uploader.getUser().getFullName() : uploader.getUsername());
         if (doc.getDocumentHash() == null || doc.getDocumentHash().isBlank()) {
             doc.setDocumentHash("SHA256-" + UUID.randomUUID().toString().replace("-", ""));
         }
         return documentRepository.save(doc);
     }
 
-    private List<GovernanceDocument> seedSampleDocuments(String communityId) {
+    private List<GovernanceDocument> seedSampleDocuments(Long communityId) {
         GovernanceDocument d1 = GovernanceDocument.builder()
                 .title("Annual Audited Financial Statement & P&L (FY 2025-26)")
                 .category(GovernanceDocument.DocumentCategory.BUDGET_REPORT)

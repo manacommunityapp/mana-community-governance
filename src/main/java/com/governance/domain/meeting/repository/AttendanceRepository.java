@@ -11,6 +11,6 @@ import java.util.UUID;
 @Repository
 public interface AttendanceRepository extends JpaRepository<MeetingAttendance, UUID> {
     List<MeetingAttendance> findByMeetingId(UUID meetingId);
-    Optional<MeetingAttendance> findByMeetingIdAndMemberId(UUID meetingId, UUID memberId);
+    Optional<MeetingAttendance> findByMeetingIdAndMemberId(UUID meetingId, Long memberId);
     long countByMeetingId(UUID meetingId);
 }

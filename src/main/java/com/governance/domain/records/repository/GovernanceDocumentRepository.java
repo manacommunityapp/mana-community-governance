@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Repository
 public interface GovernanceDocumentRepository extends JpaRepository<GovernanceDocument, UUID> {
-    List<GovernanceDocument> findByCommunityIdOrderByDocumentDateDesc(String communityId);
-    List<GovernanceDocument> findByCommunityIdAndCategory(String communityId, GovernanceDocument.DocumentCategory category);
-    List<GovernanceDocument> findByCommunityIdAndYear(String communityId, String year);
+    List<GovernanceDocument> findByCommunityIdOrderByDocumentDateDesc(Long communityId);
+    List<GovernanceDocument> findByCommunityIdAndCategory(Long communityId, GovernanceDocument.DocumentCategory category);
+    List<GovernanceDocument> findByCommunityIdAndYear(Long communityId, String year);
 }

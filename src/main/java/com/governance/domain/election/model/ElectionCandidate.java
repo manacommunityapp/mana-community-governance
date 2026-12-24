@@ -5,7 +5,6 @@ import com.governance.domain.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.UUID;
 
 @Entity
 @Table(name = "governance_election_candidates")
@@ -22,7 +21,7 @@ public class ElectionCandidate extends BaseEntity {
     private ElectionPosition position;
 
     @Column(nullable = false)
-    private UUID memberId;
+    private Long memberId;
 
     @Column(nullable = false)
     private String candidateName;
@@ -48,5 +47,12 @@ public class ElectionCandidate extends BaseEntity {
 
     public enum CandidateStatus {
         NOMINATED, VERIFIED, APPROVED, WITHDRAWN, DISQUALIFIED
+    }
+
+    @PrePersist
+    void inheritCommunity() {
+        if (getCommunityId() == null && position != null) {
+            setCommunityId(position.getCommunityId());
+        }
     }
 }
